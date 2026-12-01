@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material You: these follow the wallpaper palette automatically. -->
+<resources>
+    <color name="widget_bg">@android:color/system_neutral1_50</color>
+    <color name="widget_text">@android:color/system_neutral1_900</color>
+    <color name="widget_text2">@android:color/system_neutral2_600</color>
+    <color name="chip_on_bg">@android:color/system_accent1_200</color>
+    <color name="chip_on_text">@android:color/system_accent1_900</color>
+    <color name="chip_off_bg">@android:color/system_neutral2_100</color>
+    <color name="chip_off_text">@android:color/system_neutral2_700</color>
+    <color name="mood_selected">@android:color/system_accent1_200</color>
+    <color name="hand_color">@android:color/system_accent1_600</color>
+    <color name="progress_track">@android:color/system_neutral2_200</color>
+    <color name="progress_fill">@android:color/system_accent1_500</color>
+    <color name="icon_bg">#FF1B1530</color>
+</resources>

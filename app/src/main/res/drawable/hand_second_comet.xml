@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Second hand = a tiny comet with a fading tail on the outer orbit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="400dp"
+    android:height="400dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <path
+        android:fillAlpha="0.18"
+        android:fillColor="@color/hand_color"
+        android:pathData="M79.25,7.08 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0" />
+    <path
+        android:fillAlpha="0.35"
+        android:fillColor="@color/hand_color"
+        android:pathData="M85.38,5.93 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0" />
+    <path
+        android:fillAlpha="0.55"
+        android:fillColor="@color/hand_color"
+        android:pathData="M91.57,5.23 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0" />
+    <path
+        android:fillColor="@color/hand_color"
+        android:pathData="M97.8,5 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+</vector>

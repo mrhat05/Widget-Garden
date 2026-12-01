@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invisible 400dp dial: AnalogClock only scales down, so a big intrinsic size
+     makes the hands always fit the ring exactly. Also used as the hidden hour hand. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <size android:width="400dp" android:height="400dp" />
+    <solid android:color="@android:color/transparent" />
+</shape>

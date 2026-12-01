@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A progress ring with a sprout growing in the middle. Safe zone = central 66dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54,24 A30,30 0 1,1 25.47,63.27"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeColor="#FF00E5A8" />
+    <path
+        android:pathData="M25.47,63.27 A30,30 0 0,1 54,24"
+        android:strokeAlpha="0.25"
+        android:strokeWidth="5"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:pathData="M54,70 L54,48"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeColor="#FF9CCC65" />
+    <path
+        android:fillColor="#FF66BB6A"
+        android:pathData="M54,54 C50,46 42,44 38,47 C41,53 48,56 54,54 Z" />
+    <path
+        android:fillColor="#FF9CCC65"
+        android:pathData="M54,49 C58,41 66,39 70,42 C67,48 60,51 54,49 Z" />
+    <path
+        android:fillColor="#FFF472B6"
+        android:pathData="M50,46 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+</vector>

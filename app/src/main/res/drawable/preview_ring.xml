@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget-picker preview: rings at 62% / 48% / 97% / 91%. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="160dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+    <path android:fillColor="#FF1C1B22" android:pathData="M28,0 H172 A28,28 0 0,1 200,28 V172 A28,28 0 0,1 172,200 H28 A28,28 0 0,1 0,172 V28 A28,28 0 0,1 28,0 Z" />
+    <path android:strokeColor="#2E8A8A9A" android:strokeWidth="9.5" android:pathData="M100,17 a83,83 0 1,1 -0.01,0" />
+    <path android:strokeColor="#2E8A8A9A" android:strokeWidth="9.5" android:pathData="M100,30 a70,70 0 1,1 -0.01,0" />
+    <path android:strokeColor="#2E8A8A9A" android:strokeWidth="9.5" android:pathData="M100,43 a57,57 0 1,1 -0.01,0" />
+    <path android:strokeColor="#2E8A8A9A" android:strokeWidth="9.5" android:pathData="M100,56 a44,44 0 1,1 -0.01,0" />
+    <path android:strokeColor="#FF00E5C8" android:strokeLineCap="round" android:strokeWidth="9.5" android:pathData="M100,17 A83,83 0 1,1 43.18,160.5" />
+    <path android:strokeColor="#FF86A8E7" android:strokeLineCap="round" android:strokeWidth="9.5" android:pathData="M100,30 A70,70 0 0,1 108.77,169.45" />
+    <path android:strokeColor="#FFF9B27F" android:strokeLineCap="round" android:strokeWidth="9.5" android:pathData="M100,43 A57,57 0 1,1 89.32,44.01" />
+    <path android:strokeColor="#FFDE71E0" android:strokeLineCap="round" android:strokeWidth="9.5" android:pathData="M100,56 A44,44 0 1,1 76.42,62.85" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M95.8,5 a4.2,4.2 0 1,0 8.4,0 a4.2,4.2 0 1,0 -8.4,0" />
+</vector>
