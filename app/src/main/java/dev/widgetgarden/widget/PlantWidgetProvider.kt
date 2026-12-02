@@ -15,6 +15,10 @@ import dev.widgetgarden.R
 import dev.widgetgarden.data.GardenSnapshot
 import dev.widgetgarden.data.GardenStore
 import dev.widgetgarden.data.MOODS
+import dev.widgetgarden.reminder.Reminder
+import dev.widgetgarden.screen.ScreenTime
+import dev.widgetgarden.screen.ScreenUsage
+import android.app.AlarmManager
 import dev.widgetgarden.render.PlantLook
 import dev.widgetgarden.render.PlantRenderer
 import kotlinx.coroutines.CoroutineScope
@@ -49,34 +53,47 @@ class PlantWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_MOOD -> {
                 store.setMood(today, intent.getIntExtra(EXTRA_VALUE, 0))
+                Reminder.cancel(context) // checked in: the evening nudge is no longer needed
                 RingWidgetProvider.updateAll(context) // the "Mood" ring theme follows your mood
                 celebrate(context)
             }
             ACTION_HABIT -> {
                 val nowDone = store.toggleHabit(today, intent.getIntExtra(EXTRA_VALUE, 0))
-                if (nowDone) celebrate(context) else updateAll(context)
+                if (nowDone) {
+                    Reminder.cancel(context)
+                    celebrate(context)
+                } else {
+                    updateAll(context)
+                }
             }
+            ACTION_SCREEN_TICK -> refreshScreen(context)
             else -> super.onReceive(context, intent)
         }
     }
 
-    private fun celebrate(context: Context) {
-        val pending = goAsync()
-        updateAll(context, celebrate = true)
-        CoroutineScope(Dispatchers.Default).launch {
-            try {
-                delay(CELEBRATE_MS)
-                updateAll(context, celebrate = false)
-            } finally {
-                pending.finish()
-            }
-        }
-    }
+    private fun celebrate(context: Context) = celebrate(context, goAsync())
 
     companion object {
+        /** Plays the celebration loop on every plant widget, then settles back to idle. */
+        fun celebrate(context: Context, pending: android.content.BroadcastReceiver.PendingResult, after: () -> Unit = {}) {
+            updateAll(context, celebrate = true)
+            RingWidgetProvider.updateAll(context)
+            CoroutineScope(Dispatchers.Default).launch {
+                try {
+                    delay(CELEBRATE_MS)
+                    updateAll(context, celebrate = false)
+                    after()
+                } finally {
+                    pending.finish()
+                }
+            }
+        }
+
         const val ACTION_MOOD = "dev.widgetgarden.MOOD"
         const val ACTION_HABIT = "dev.widgetgarden.HABIT"
         const val EXTRA_VALUE = "value"
+        private const val ACTION_SCREEN_TICK = "dev.widgetgarden.SCREEN_TICK"
+        private const val SCREEN_TICK_MS = 10 * 60_000L
         private const val FRAME_PX = 280
         private const val CELEBRATE_MS = 3400L
         private const val SWAY_STEPS = 16
@@ -96,26 +113,74 @@ class PlantWidgetProvider : AppWidgetProvider() {
             if (GardenStore(context).plantRenderedDate != LocalDate.now().toString()) updateAll(context)
         }
 
+        /** 10-minute tick while screen-time tracking is on: redraw only if what we show changed. */
+        fun refreshScreen(context: Context) {
+            val store = GardenStore(context)
+            val screen = ScreenTime.today(context, store)
+            if (screenKey(screen) != store.plantScreenKey || store.plantRenderedDate != LocalDate.now().toString()) {
+                updateAll(context)
+            } else {
+                alertIfOver(context, store, screen)
+                scheduleScreenTick(context, screen.active)
+            }
+        }
+
         private fun render(context: Context, manager: AppWidgetManager, ids: IntArray, celebrate: Boolean) {
             val store = GardenStore(context)
-            val snap = store.snapshot()
+            val screen = ScreenTime.today(context, store)
+            // Screen time can make the plant look worse than check-ins alone would.
+            val snap = store.snapshot().let { it.copy(health = maxOf(it.health, screen.health)) }
             val frames = if (celebrate) celebrationFrames(snap) else idleFrames(snap)
             val habitNames = store.habitNames()
 
             val views = RemoteViews(
                 mapOf(
-                    SizeF(110f, 110f) to build(context, R.layout.widget_plant_small, snap, frames, celebrate, habitNames, full = false),
-                    SizeF(250f, 110f) to build(context, R.layout.widget_plant_wide, snap, frames, celebrate, habitNames, full = true),
+                    SizeF(110f, 110f) to build(context, R.layout.widget_plant_small, snap, screen, frames, celebrate, habitNames, full = false),
+                    SizeF(250f, 110f) to build(context, R.layout.widget_plant_wide, snap, screen, frames, celebrate, habitNames, full = true),
                 )
             )
             ids.forEach { manager.updateAppWidget(it, views) }
             store.plantRenderedDate = snap.today.toString()
+            store.plantScreenKey = screenKey(screen)
+            alertIfOver(context, store, screen)
+            scheduleScreenTick(context, screen.active)
+        }
+
+        private fun screenKey(s: ScreenUsage) = "${LocalDate.now()}|${s.active}|${s.health}|${s.minutes}|${s.limitMinutes}"
+
+        private fun alertIfOver(context: Context, store: GardenStore, screen: ScreenUsage) {
+            val today = LocalDate.now().toString()
+            if (screen.over && store.screenAlertedDate != today) {
+                store.screenAlertedDate = today
+                Reminder.showScreenAlert(context, screen)
+            }
+        }
+
+        private fun scheduleScreenTick(context: Context, on: Boolean) {
+            val alarms = context.getSystemService(AlarmManager::class.java)
+            val pending = PendingIntent.getBroadcast(
+                context, 2,
+                Intent(context, PlantWidgetProvider::class.java).setAction(ACTION_SCREEN_TICK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            alarms.cancel(pending)
+            // Non-waking: only runs while you're using the phone, which is exactly when usage changes.
+            if (on) alarms.set(AlarmManager.RTC, System.currentTimeMillis() + SCREEN_TICK_MS, pending)
+        }
+
+        private fun subtitle(snap: GardenSnapshot, screen: ScreenUsage, celebrate: Boolean): String = when {
+            celebrate -> "Yay! Thank you 💚"
+            screen.over -> "${screen.shortLabel} · I'm wilting!"
+            screen.active && screen.health == 1 -> "${screen.shortLabel} · slow down"
+            screen.active && snap.todayMood != 0 -> screen.shortLabel
+            else -> snap.healthMessage
         }
 
         private fun build(
             context: Context,
             layout: Int,
             snap: GardenSnapshot,
+            screen: ScreenUsage,
             frames: List<Bitmap>,
             celebrate: Boolean,
             habitNames: List<String>,
@@ -136,7 +201,7 @@ class PlantWidgetProvider : AppWidgetProvider() {
 
             if (!full) return@apply
 
-            setTextViewText(R.id.plant_subtitle, if (celebrate) "Yay! Thank you 💚" else snap.healthMessage)
+            setTextViewText(R.id.plant_subtitle, subtitle(snap, screen, celebrate))
             setProgressBar(R.id.plant_progress, 100, (snap.stageProgress * 100).toInt(), false)
 
             MOODS.forEachIndexed { i, mood ->

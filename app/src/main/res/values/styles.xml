@@ -4,6 +4,15 @@
         <item name="android:windowBackground">@android:color/black</item>
     </style>
 
+    <!-- Floating quick-entry dialog: no window of its own, just the Compose dialog. -->
+    <style name="Theme.WidgetGarden.Dialog" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowSoftInputMode">stateVisible|adjustResize</item>
+    </style>
+
     <style name="LegendRow">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

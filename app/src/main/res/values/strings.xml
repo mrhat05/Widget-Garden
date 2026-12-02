@@ -7,6 +7,10 @@
     <string name="plant_widget_desc">A little plant that grows when you check in</string>
     <string name="life_widget_label">Life Weeks</string>
     <string name="life_widget_desc">How many weeks you\'ve lived, at a glance</string>
+    <string name="focus_widget_label">Focus Bloom</string>
+    <string name="focus_widget_desc">A focus timer that grows a petal for every session</string>
+    <string name="one_widget_label">Today\'s One Thing</string>
+    <string name="one_widget_desc">The one task that matters most today</string>
     <string name="ring_desc">Progress rings</string>
     <string name="plant_desc">Your mood plant</string>
 </resources>
