@@ -73,6 +73,15 @@ class GardenStore(context: Context) {
         get() = RingTheme.entries.getOrElse(prefs.getInt("ring_theme", 0)) { RingTheme.Aurora }
         set(v) = prefs.edit { putInt("ring_theme", v.ordinal) }
 
+    var reminderEnabled: Boolean
+        get() = prefs.getBoolean("reminder_on", true)
+        set(v) = prefs.edit { putBoolean("reminder_on", v) }
+
+    /** Minutes after midnight for the evening watering reminder. */
+    var reminderMinutes: Int
+        get() = prefs.getInt("reminder_at", 20 * 60)
+        set(v) = prefs.edit { putInt("reminder_at", v) }
+
     var birthDate: LocalDate?
         get() = prefs.getString("birth_date", null)?.let(::parse)
         set(v) = prefs.edit { if (v == null) remove("birth_date") else putString("birth_date", v.toString()) }
@@ -98,6 +107,42 @@ class GardenStore(context: Context) {
         return now and (1 shl index) != 0
     }
 
+    // ---------------------------------------------------------------- screen time
+
+    var screenEnabled: Boolean
+        get() = prefs.getBoolean("screen_on", false)
+        set(v) = prefs.edit { putBoolean("screen_on", v) }
+
+    /** Package names counted against the daily limit. */
+    var screenApps: Set<String>
+        get() = prefs.getStringSet("screen_apps", null) ?: DEFAULT_SCREEN_APPS
+        set(v) = prefs.edit { putStringSet("screen_apps", v) }
+
+    /** Combined daily limit in minutes. */
+    var screenLimit: Int
+        get() = prefs.getInt("screen_limit", 45)
+        set(v) = prefs.edit { putInt("screen_limit", v) }
+
+    fun screenMinutes(date: LocalDate): Int? =
+        if (prefs.contains("screen_$date")) prefs.getInt("screen_$date", 0) else null
+
+    fun isScreenFinal(date: LocalDate) = prefs.getBoolean("screenfin_$date", false)
+
+    fun recordScreen(date: LocalDate, minutes: Int, final: Boolean) = prefs.edit {
+        putInt("screen_$date", minutes)
+        if (final) putBoolean("screenfin_$date", true)
+    }
+
+    /** Date we last sent the "over your limit" alert, so it fires at most once a day. */
+    var screenAlertedDate: String?
+        get() = prefs.getString("screen_alerted", null)
+        set(v) = prefs.edit { putString("screen_alerted", v) }
+
+    /** What the plant widget last showed for screen time; used to skip needless redraws. */
+    var plantScreenKey: String?
+        get() = prefs.getString("plant_screen_key", null)
+        set(v) = prefs.edit { putString("plant_screen_key", v) }
+
     var plantRenderedDate: String?
         get() = prefs.getString("plant_rendered", null)
         set(v) = prefs.edit { putString("plant_rendered", v) }
@@ -105,11 +150,18 @@ class GardenStore(context: Context) {
     fun snapshot(today: LocalDate = LocalDate.now()): GardenSnapshot {
         val moods = HashMap<LocalDate, Int>()
         val habits = HashMap<LocalDate, Int>()
+        val screen = HashMap<LocalDate, Int>()
+        val screenFinal = HashSet<LocalDate>()
         for ((key, value) in prefs.all) {
+            if (value is Boolean && key.startsWith("screenfin_")) {
+                parse(key.removePrefix("screenfin_"))?.let { screenFinal += it }
+                continue
+            }
             val v = value as? Int ?: continue
             when {
                 key.startsWith("mood_") -> parse(key.removePrefix("mood_"))?.let { moods[it] = v }
                 key.startsWith("habits_") -> parse(key.removePrefix("habits_"))?.let { habits[it] = v }
+                key.startsWith("screen_") -> parse(key.removePrefix("screen_"))?.let { screen[it] = v }
             }
         }
 
@@ -119,6 +171,11 @@ class GardenStore(context: Context) {
             if (d.isAfter(today)) continue
             if ((moods[d] ?: 0) != 0) points += 3
             points += 2 * Integer.bitCount(habits[d] ?: 0)
+        }
+        // +2 for every finished day you stayed under your screen-time limit.
+        val limit = screenLimit
+        for (d in screenFinal) {
+            if (d.isBefore(today) && (screen[d] ?: Int.MAX_VALUE) <= limit) points += SCREEN_SMART_POINTS
         }
 
         var stage = 0
@@ -167,5 +224,7 @@ class GardenStore(context: Context) {
 
     companion object {
         val DEFAULT_HABITS = listOf("💧 Water", "🏃 Move", "📖 Read")
+        val DEFAULT_SCREEN_APPS = setOf("com.instagram.android", "com.google.android.youtube")
+        const val SCREEN_SMART_POINTS = 2
     }
 }

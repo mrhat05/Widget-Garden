@@ -2,7 +2,16 @@
 
 package dev.widgetgarden.ui
 
+import android.Manifest
 import android.app.DatePickerDialog
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import androidx.core.content.ContextCompat
+import dev.widgetgarden.reminder.Reminder
+import dev.widgetgarden.screen.ScreenTime
 import android.app.TimePickerDialog
 import android.content.Context
 import android.text.format.DateFormat
@@ -117,10 +126,33 @@ fun GardenApp() {
     }
 
     val snap = remember(version) { store.snapshot() }
+    // The plant in the app droops for screen time too, just like the widget.
+    val screenNow = remember(snap) { ScreenTime.today(context, store) }
+    val plantSnap = remember(snap, screenNow) { snap.copy(health = maxOf(snap.health, screenNow.health)) }
+    // When screen time is the reason the plant looks sad, say so instead of "check in".
+    val plantMessage = when {
+        screenNow.health > snap.health && screenNow.over -> "Too much scrolling 📱 ${screenNow.minutes}/${screenNow.limitMinutes} min"
+        screenNow.health > snap.health -> "Getting close 📱 ${screenNow.minutes}/${screenNow.limitMinutes} min"
+        else -> snap.healthMessage
+    }
     val onChanged: (Boolean) -> Unit = { celebrate ->
         if (celebrate) celebrateKey++
         version++
-        scope.launch(Dispatchers.Default) { WidgetUpdater.updateAll(context.applicationContext) }
+        scope.launch(Dispatchers.Default) {
+            val app = context.applicationContext
+            WidgetUpdater.updateAll(app)
+            val now = store.snapshot()
+            if (now.todayMood != 0 || now.todayHabits != 0) Reminder.cancel(app)
+        }
+    }
+
+    // Keep the evening reminder scheduled, and ask for notification permission once.
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        Reminder.schedule(context.applicationContext)
+        if (store.reminderEnabled && !hasNotifyPermission(context)) {
+            notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.surface) { padding ->
@@ -135,7 +167,8 @@ fun GardenApp() {
         ) {
             item { Header() }
             item { RingCard(store, snap, version) }
-            item { PlantCard(snap, celebrateKey) }
+            item { PlantCard(plantSnap, plantMessage, celebrateKey) }
+            item { ScreenTimeCard(store, version) { onChanged(false) } }
             item { CheckInCard(store, snap, onChanged) }
             item { MoodCalendarCard(snap) }
             item { SettingsCard(store) { onChanged(false) } }
@@ -236,7 +269,7 @@ private fun LegendRow(c0: Color, c1: Color, label: String, fraction: Float, deci
 // ------------------------------------------------------------------ plant
 
 @Composable
-private fun PlantCard(snap: GardenSnapshot, celebrateKey: Int) {
+private fun PlantCard(snap: GardenSnapshot, message: String, celebrateKey: Int) {
     val sway by rememberInfiniteTransition(label = "sway").animateFloat(
         initialValue = -1f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
@@ -280,7 +313,7 @@ private fun PlantCard(snap: GardenSnapshot, celebrateKey: Int) {
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(snap.stageName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(snap.healthMessage, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
                 LinearProgressIndicator(
                     progress = { growth },
@@ -421,6 +454,11 @@ private fun SettingsCard(store: GardenStore, onChanged: () -> Unit) {
     var theme by remember { mutableStateOf(store.ringTheme) }
     var habits by remember { mutableStateOf(store.habitNames()) }
     var birth by remember { mutableStateOf(store.birthDate) }
+    var reminderOn by remember { mutableStateOf(store.reminderEnabled) }
+    var reminderAt by remember { mutableIntStateOf(store.reminderMinutes) }
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) Toast.makeText(context, "Allow notifications in Settings to get reminders", Toast.LENGTH_LONG).show()
+    }
 
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -434,6 +472,36 @@ private fun SettingsCard(store: GardenStore, onChanged: () -> Unit) {
                 OutlinedButton(onClick = {
                     pickTime(context, end) { end = it; store.dayEndMinutes = it; onChanged() }
                 }, modifier = Modifier.weight(1f)) { Text("Ends ${Progress.formatMinutes(end)}") }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Evening watering reminder", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Only if you haven't checked in that day",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = reminderOn, onCheckedChange = { on ->
+                    reminderOn = on; store.reminderEnabled = on
+                    Reminder.schedule(context.applicationContext)
+                    if (on && !hasNotifyPermission(context)) notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                })
+            }
+            if (reminderOn) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        pickTime(context, reminderAt) {
+                            reminderAt = it; store.reminderMinutes = it
+                            Reminder.schedule(context.applicationContext)
+                        }
+                    }, modifier = Modifier.weight(1f)) { Text("🔔 At ${Progress.formatMinutes(reminderAt)}") }
+                    TextButton(onClick = {
+                        if (hasNotifyPermission(context)) Reminder.show(context.applicationContext)
+                        else notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }) { Text("Send a test") }
+                }
             }
 
             Text("Birthday (for Life Weeks)", style = MaterialTheme.typography.titleSmall)
@@ -477,6 +545,9 @@ private fun SettingsCard(store: GardenStore, onChanged: () -> Unit) {
         }
     }
 }
+
+private fun hasNotifyPermission(context: Context) =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 private fun pickTime(context: Context, minutes: Int, onPicked: (Int) -> Unit) {
     TimePickerDialog(
