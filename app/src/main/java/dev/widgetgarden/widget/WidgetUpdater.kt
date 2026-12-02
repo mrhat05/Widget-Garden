@@ -9,6 +9,8 @@ object WidgetUpdater {
         RingWidgetProvider.updateAll(context)
         PlantWidgetProvider.updateAll(context)
         LifeWidgetProvider.updateAll(context)
+        FocusWidgetProvider.updateAll(context)
+        OneThingWidgetProvider.updateAll(context)
     }
 
     /** Asks the launcher to drop a widget straight onto the home screen. */

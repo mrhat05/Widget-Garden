@@ -53,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.PaddingValues
 
 private data class InstalledApp(val pkg: String, val label: String, val icon: ImageBitmap?)
 
@@ -230,4 +231,12 @@ private fun AppPicker(selected: Set<String>, onDismiss: () -> Unit, onSave: (Set
         confirmButton = { TextButton(onClick = { onSave(picked) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Screen: distracting-app time against your daily limit. */
+@Composable
+fun ScreenTimeScreen(app: AppModel, padding: PaddingValues) {
+    TabPage(padding, "Screen time", "Your plant wilts when scrolling wins") {
+        item { ScreenTimeCard(app.store, app.version) { app.onChanged(false) } }
+    }
 }

@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Lets a focus session end exactly on time (user grants "Alarms & reminders"). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Lets the plant see how long distracting apps were open (user grants it in Settings). -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
@@ -84,6 +86,45 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/life_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".onething.OneThingActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.WidgetGarden.Dialog" />
+
+        <receiver
+            android:name=".focus.FocusReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".onething.OneThingReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".widget.FocusWidgetProvider"
+            android:exported="true"
+            android:label="@string/focus_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/focus_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.OneThingWidgetProvider"
+            android:exported="true"
+            android:label="@string/one_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/one_thing_widget_info" />
         </receiver>
     </application>
 </manifest>

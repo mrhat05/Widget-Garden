@@ -41,6 +41,9 @@ data class GardenSnapshot(
     val health: Int,
     val streak: Int,
     val moodHistory: Map<LocalDate, Int>,
+    val todayFocus: Int = 0,
+    val todayOneThing: String? = null,
+    val todayOneThingDone: Boolean = false,
 ) {
     val stageName get() = STAGE_NAMES[stage]
     val flowerColor get() = moodColor(if (todayMood != 0) todayMood else lastMood)
@@ -52,6 +55,20 @@ data class GardenSnapshot(
             todayMood == 0 -> "How are you today?"
             else -> "Happy and growing"
         }
+}
+
+/** Everything logged for one day. */
+data class DayRecord(
+    val date: LocalDate,
+    val mood: Int = 0,
+    val habits: Int = 0,
+    val screenMinutes: Int? = null,
+    val screenFinal: Boolean = false,
+    val focus: Int = 0,
+    val oneThing: String? = null,
+    val oneThingDone: Boolean = false,
+) {
+    val active get() = mood != 0 || habits != 0 || focus > 0 || oneThingDone
 }
 
 /**
@@ -147,35 +164,102 @@ class GardenStore(context: Context) {
         get() = prefs.getString("plant_rendered", null)
         set(v) = prefs.edit { putString("plant_rendered", v) }
 
-    fun snapshot(today: LocalDate = LocalDate.now()): GardenSnapshot {
-        val moods = HashMap<LocalDate, Int>()
-        val habits = HashMap<LocalDate, Int>()
-        val screen = HashMap<LocalDate, Int>()
-        val screenFinal = HashSet<LocalDate>()
-        for ((key, value) in prefs.all) {
-            if (value is Boolean && key.startsWith("screenfin_")) {
-                parse(key.removePrefix("screenfin_"))?.let { screenFinal += it }
-                continue
-            }
-            val v = value as? Int ?: continue
-            when {
-                key.startsWith("mood_") -> parse(key.removePrefix("mood_"))?.let { moods[it] = v }
-                key.startsWith("habits_") -> parse(key.removePrefix("habits_"))?.let { habits[it] = v }
-                key.startsWith("screen_") -> parse(key.removePrefix("screen_"))?.let { screen[it] = v }
-            }
-        }
+    // ---------------------------------------------------------------- focus bloom
 
-        val activeDays = (moods.keys + habits.filterValues { it != 0 }.keys).toSortedSet()
-        var points = 0
-        for (d in activeDays) {
-            if (d.isAfter(today)) continue
-            if ((moods[d] ?: 0) != 0) points += 3
-            points += 2 * Integer.bitCount(habits[d] ?: 0)
+    /** When the running focus session ends (epoch ms), or 0 if none is running. */
+    var focusEndAt: Long
+        get() = prefs.getLong("focus_end", 0L)
+        set(v) = prefs.edit { putLong("focus_end", v) }
+
+    var focusStartedAt: Long
+        get() = prefs.getLong("focus_start", 0L)
+        set(v) = prefs.edit { putLong("focus_start", v) }
+
+    var focusMinutes: Int
+        get() = prefs.getInt("focus_len", 25)
+        set(v) = prefs.edit { putInt("focus_len", v) }
+
+    fun focusSessions(date: LocalDate): Int = prefs.getInt("focus_$date", 0)
+
+    fun setFocusSessions(date: LocalDate, n: Int) = prefs.edit {
+        if (n <= 0) remove("focus_$date") else putInt("focus_$date", n)
+    }
+
+    var focusRenderedDate: String?
+        get() = prefs.getString("focus_rendered", null)
+        set(v) = prefs.edit { putString("focus_rendered", v) }
+
+    // ---------------------------------------------------------------- today's one thing
+
+    fun oneThing(date: LocalDate): String? = prefs.getString("one_$date", null)
+
+    fun setOneThing(date: LocalDate, text: String?) = prefs.edit {
+        val t = text?.trim().orEmpty()
+        if (t.isEmpty()) { remove("one_$date"); remove("onedone_$date") } else putString("one_$date", t)
+    }
+
+    fun oneThingDone(date: LocalDate): Boolean = prefs.getBoolean("onedone_$date", false)
+
+    fun setOneThingDone(date: LocalDate, done: Boolean) = prefs.edit {
+        if (done) putBoolean("onedone_$date", true) else remove("onedone_$date")
+    }
+
+    var oneThingPromptEnabled: Boolean
+        get() = prefs.getBoolean("one_prompt_on", true)
+        set(v) = prefs.edit { putBoolean("one_prompt_on", v) }
+
+    /** Minutes after midnight for the morning "what's your one thing?" prompt. */
+    var oneThingPromptMinutes: Int
+        get() = prefs.getInt("one_prompt_at", 8 * 60)
+        set(v) = prefs.edit { putInt("one_prompt_at", v) }
+
+    var oneThingRenderedDate: String?
+        get() = prefs.getString("one_rendered", null)
+        set(v) = prefs.edit { putString("one_rendered", v) }
+
+    // ---------------------------------------------------------------- insights
+
+    /** Monday of the week we last sent the weekly insight for. */
+    var insightSentWeek: String?
+        get() = prefs.getString("insight_week", null)
+        set(v) = prefs.edit { putString("insight_week", v) }
+
+    /** Every day that has anything logged, keyed by date. */
+    fun days(): Map<LocalDate, DayRecord> {
+        val out = HashMap<LocalDate, DayRecord>()
+        fun upd(key: String, prefix: String, f: (DayRecord) -> DayRecord) {
+            val d = parse(key.removePrefix(prefix)) ?: return
+            out[d] = f(out[d] ?: DayRecord(d))
         }
-        // +2 for every finished day you stayed under your screen-time limit.
+        for ((key, value) in prefs.all) {
+            when {
+                key.startsWith("mood_") && value is Int -> upd(key, "mood_") { it.copy(mood = value) }
+                key.startsWith("habits_") && value is Int -> upd(key, "habits_") { it.copy(habits = value) }
+                key.startsWith("screen_") && value is Int -> upd(key, "screen_") { it.copy(screenMinutes = value) }
+                key.startsWith("screenfin_") && value == true -> upd(key, "screenfin_") { it.copy(screenFinal = true) }
+                key.startsWith("focus_") && value is Int -> upd(key, "focus_") { it.copy(focus = value) }
+                key.startsWith("one_") && value is String -> upd(key, "one_") { it.copy(oneThing = value) }
+                key.startsWith("onedone_") && value == true -> upd(key, "onedone_") { it.copy(oneThingDone = true) }
+            }
+        }
+        return out
+    }
+
+    fun snapshot(today: LocalDate = LocalDate.now()): GardenSnapshot {
+        val days = days()
+        val moods = days.filterValues { it.mood != 0 }.mapValues { it.value.mood }
+
+        val activeDays = days.filterValues { it.active }.keys.toSortedSet()
+        var points = 0
         val limit = screenLimit
-        for (d in screenFinal) {
-            if (d.isBefore(today) && (screen[d] ?: Int.MAX_VALUE) <= limit) points += SCREEN_SMART_POINTS
+        for ((d, r) in days) {
+            if (d.isAfter(today)) continue
+            if (r.mood != 0) points += 3
+            points += 2 * Integer.bitCount(r.habits)
+            points += FOCUS_POINTS * r.focus
+            if (r.oneThingDone) points += ONE_THING_POINTS
+            // +2 for every finished day you stayed under your screen-time limit.
+            if (r.screenFinal && d.isBefore(today) && (r.screenMinutes ?: Int.MAX_VALUE) <= limit) points += SCREEN_SMART_POINTS
         }
 
         var stage = 0
@@ -205,10 +289,11 @@ class GardenStore(context: Context) {
 
         val lastMood = moods.filterKeys { !it.isAfter(today) }.maxByOrNull { it.key }?.value ?: 0
 
+        val todayRec = days[today] ?: DayRecord(today)
         return GardenSnapshot(
             today = today,
-            todayMood = moods[today] ?: 0,
-            todayHabits = habits[today] ?: 0,
+            todayMood = todayRec.mood,
+            todayHabits = todayRec.habits,
             lastMood = lastMood,
             points = points,
             stage = stage,
@@ -217,6 +302,9 @@ class GardenStore(context: Context) {
             health = health,
             streak = streak,
             moodHistory = moods,
+            todayFocus = todayRec.focus,
+            todayOneThing = todayRec.oneThing,
+            todayOneThingDone = todayRec.oneThingDone,
         )
     }
 
@@ -226,5 +314,9 @@ class GardenStore(context: Context) {
         val DEFAULT_HABITS = listOf("💧 Water", "🏃 Move", "📖 Read")
         val DEFAULT_SCREEN_APPS = setOf("com.instagram.android", "com.google.android.youtube")
         const val SCREEN_SMART_POINTS = 2
+        const val FOCUS_POINTS = 2
+        /** 3x a habit: the one thing that matters most today. */
+        const val ONE_THING_POINTS = 6
+        const val FOCUS_GOAL = 4
     }
 }

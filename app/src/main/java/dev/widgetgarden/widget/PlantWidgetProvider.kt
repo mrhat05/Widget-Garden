@@ -71,20 +71,24 @@ class PlantWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private fun celebrate(context: Context) {
-        val pending = goAsync()
-        updateAll(context, celebrate = true)
-        CoroutineScope(Dispatchers.Default).launch {
-            try {
-                delay(CELEBRATE_MS)
-                updateAll(context, celebrate = false)
-            } finally {
-                pending.finish()
-            }
-        }
-    }
+    private fun celebrate(context: Context) = celebrate(context, goAsync())
 
     companion object {
+        /** Plays the celebration loop on every plant widget, then settles back to idle. */
+        fun celebrate(context: Context, pending: android.content.BroadcastReceiver.PendingResult, after: () -> Unit = {}) {
+            updateAll(context, celebrate = true)
+            RingWidgetProvider.updateAll(context)
+            CoroutineScope(Dispatchers.Default).launch {
+                try {
+                    delay(CELEBRATE_MS)
+                    updateAll(context, celebrate = false)
+                    after()
+                } finally {
+                    pending.finish()
+                }
+            }
+        }
+
         const val ACTION_MOOD = "dev.widgetgarden.MOOD"
         const val ACTION_HABIT = "dev.widgetgarden.HABIT"
         const val EXTRA_VALUE = "value"

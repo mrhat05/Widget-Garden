@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.util.SizeF
 import android.widget.RemoteViews
 import dev.widgetgarden.MainActivity
+import dev.widgetgarden.ui.Tab
 import dev.widgetgarden.R
 import dev.widgetgarden.data.GardenStore
 import dev.widgetgarden.render.RingRenderer
@@ -45,6 +46,8 @@ class RingWidgetProvider : AppWidgetProvider() {
             ACTION_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
                 updateAll(context)
                 PlantWidgetProvider.refreshIfNewDay(context)
+                FocusWidgetProvider.tick(context)
+                OneThingWidgetProvider.refreshIfNewDay(context)
             }
             else -> super.onReceive(context, intent)
         }
@@ -131,9 +134,10 @@ class RingWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
-            context, 0,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        /** Opens the app on [tab]; each tab gets its own request code so their extras don't overwrite each other. */
+        fun openApp(context: Context, tab: Tab = Tab.Today): PendingIntent = PendingIntent.getActivity(
+            context, 20 + tab.ordinal,
+            MainActivity.intent(context, tab),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
     }

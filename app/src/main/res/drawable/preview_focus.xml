@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget-picker preview for the 2x2 Focus Bloom widget. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path android:fillColor="#FF1C1B22" android:pathData="M18,0 H102 A18,18 0 0,1 120,18 V102 A18,18 0 0,1 102,120 H18 A18,18 0 0,1 0,102 V18 A18,18 0 0,1 18,0 Z" />
+    <!-- petals: top + right done, bottom + left empty -->
+    <path android:fillColor="#FFFF4F8B" android:pathData="M60,44 C50,38 52,22 60,18 C68,22 70,38 60,44 Z" />
+    <path android:fillColor="#FFFF4F8B" android:pathData="M64,48 C70,38 86,40 90,48 C86,56 70,58 64,48 Z" />
+    <path android:strokeColor="#66AAAAB8" android:strokeWidth="1.5" android:pathData="M60,52 C50,58 52,74 60,78 C68,74 70,58 60,52 Z" />
+    <path android:strokeColor="#66AAAAB8" android:strokeWidth="1.5" android:pathData="M56,48 C50,38 34,40 30,48 C34,56 50,58 56,48 Z" />
+    <path android:fillColor="#FFFFD166" android:pathData="M55,48 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.9" android:pathData="M42,90 h36 v8 h-36 z" />
+    <path android:fillColor="#668A8A9A" android:pathData="M36,104 h48 v4 h-48 z" />
+</vector>

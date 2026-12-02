@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import dev.widgetgarden.MainActivity
+import dev.widgetgarden.ui.Tab
 import dev.widgetgarden.R
 import dev.widgetgarden.data.GardenSnapshot
 import dev.widgetgarden.data.GardenStore
@@ -73,8 +74,8 @@ object Reminder {
         }
 
         val open = PendingIntent.getActivity(
-            context, 0,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            context, 10,
+            MainActivity.intent(context, Tab.Today),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -117,7 +118,7 @@ object Reminder {
         val text = "You've spent ${screen.minutes} min today ($top). Put the phone down and I'll perk back up 🌱"
         val open = PendingIntent.getActivity(
             context, 1,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            MainActivity.intent(context, Tab.Screen),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
