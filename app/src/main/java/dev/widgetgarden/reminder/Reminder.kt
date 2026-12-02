@@ -21,6 +21,7 @@ import dev.widgetgarden.data.GardenStore
 import dev.widgetgarden.data.MOODS
 import dev.widgetgarden.render.PlantLook
 import dev.widgetgarden.render.PlantRenderer
+import dev.widgetgarden.screen.LimitCheck
 import dev.widgetgarden.screen.ScreenUsage
 import dev.widgetgarden.widget.PlantWidgetProvider
 import java.time.ZonedDateTime
@@ -109,13 +110,19 @@ object Reminder {
 
     fun cancel(context: Context) = NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
 
-    /** Sent once a day, the moment your distracting apps pass the daily limit. */
-    fun showScreenAlert(context: Context, screen: ScreenUsage) {
+    /** Sent once per limit per day, the moment an app (or all apps together) passes its limit. */
+    fun showScreenAlert(context: Context, screen: ScreenUsage, broken: LimitCheck) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         ensureChannel(context)
         val snap = GardenStore(context).snapshot()
-        val top = screen.apps.filter { it.minutes > 0 }.take(2).joinToString(" & ") { "${it.label} ${it.minutes}m" }
-        val text = "You've spent ${screen.minutes} min today ($top). Put the phone down and I'll perk back up 🌱"
+        val (title, text) = if (broken.pkg != null) {
+            "${broken.label} is over its limit 🥀" to
+                "${broken.minutes} of your ${broken.limit} min for ${broken.label} today. Close it and I'll perk back up 🌱"
+        } else {
+            val top = screen.apps.filter { it.minutes > 0 }.take(2).joinToString(" & ") { "${it.label} ${it.minutes}m" }
+            "I'm wilting 📱 ${broken.minutes}/${broken.limit} min" to
+                "You've spent ${broken.minutes} min today ($top). Put the phone down and I'll perk back up 🌱"
+        }
         val open = PendingIntent.getActivity(
             context, 1,
             MainActivity.intent(context, Tab.Screen),
@@ -124,7 +131,7 @@ object Reminder {
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_plant)
             .setLargeIcon(plantBitmap(snap, health = 2))
-            .setContentTitle("I'm wilting 📱 ${screen.minutes}/${screen.limitMinutes} min")
+            .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setColor(0xFFE07A4F.toInt())

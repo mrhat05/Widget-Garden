@@ -212,8 +212,8 @@ fun TodayScreen(app: AppModel, padding: PaddingValues) {
     val plantSnap = remember(snap, screenNow) { snap.copy(health = maxOf(snap.health, screenNow.health)) }
     // When screen time is the reason the plant looks sad, say so instead of "check in".
     val plantMessage = when {
-        screenNow.health > snap.health && screenNow.over -> "Too much scrolling 📱 ${screenNow.minutes}/${screenNow.limitMinutes} min"
-        screenNow.health > snap.health -> "Getting close 📱 ${screenNow.minutes}/${screenNow.limitMinutes} min"
+        screenNow.health > snap.health && screenNow.over -> "Too much scrolling ${screenNow.shortLabel}"
+        screenNow.health > snap.health -> "Getting close ${screenNow.shortLabel}"
         else -> snap.healthMessage
     }
     TabPage(padding) {

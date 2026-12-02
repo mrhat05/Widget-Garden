@@ -12,32 +12,58 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-data class AppUsage(val pkg: String, val label: String, val millis: Long) {
+/** One tracked app's time today, and its own daily limit if it has one. */
+data class AppUsage(val pkg: String, val label: String, val millis: Long, val limitMinutes: Int? = null) {
     val minutes get() = (millis / 60_000).toInt()
+    val ratio get() = limitMinutes?.let { if (it <= 0) 0f else minutes.toFloat() / it } ?: 0f
+    val over get() = limitMinutes != null && minutes > limitMinutes
+}
+
+/** A single limit being checked: one app's own limit, or the combined limit (pkg = null). */
+data class LimitCheck(val pkg: String?, val label: String, val minutes: Int, val limit: Int) {
+    val ratio get() = if (limit <= 0) 0f else minutes.toFloat() / limit
+    val over get() = minutes > limit
+    val short get() = if (pkg == null) "📱 $minutes/$limit min" else "📱 $label $minutes/$limit"
 }
 
 data class ScreenUsage(
     val enabled: Boolean,
     val granted: Boolean,
-    val limitMinutes: Int,
+    /** Combined limit for all tracked apps, or null when only per-app limits apply. */
+    val totalLimit: Int?,
     val apps: List<AppUsage>,
 ) {
     /** Tracking is on and Android lets us read usage. */
     val active get() = enabled && granted
     val minutes get() = (apps.sumOf { it.millis } / 60_000).toInt()
-    val ratio get() = if (limitMinutes <= 0) 0f else minutes.toFloat() / limitMinutes
-    val over get() = active && minutes > limitMinutes
 
-    /** How the plant should look because of screen time: 0 fine, 1 thirsty (80%+), 2 wilting (over). */
+    /** Every limit in force: each app's own limit, plus the combined one. */
+    val checks: List<LimitCheck>
+        get() = buildList {
+            apps.forEach { a -> a.limitMinutes?.let { add(LimitCheck(a.pkg, a.label, a.minutes, it)) } }
+            totalLimit?.let { add(LimitCheck(null, "All apps", minutes, it)) }
+        }
+
+    /** The limit closest to (or furthest past) breaking: this is what the plant reacts to. */
+    val worst: LimitCheck? get() = checks.maxByOrNull { it.ratio }
+
+    val overChecks get() = if (active) checks.filter { it.over } else emptyList()
+    val over get() = overChecks.isNotEmpty()
+    val ratio get() = worst?.ratio ?: 0f
+
+    /** How the plant should look because of screen time: 0 fine, 1 thirsty (80%+), 2 wilting (any limit broken). */
     val health
         get() = when {
             !active -> 0
-            minutes > limitMinutes -> 2
+            over -> 2
             ratio >= 0.8f -> 1
             else -> 0
         }
 
-    val shortLabel get() = "📱 $minutes/$limitMinutes min"
+    /** True if every limit is kept, false if any broke, null if no limits are set (no bonus either way). */
+    val keptLimits: Boolean? get() = if (checks.isEmpty()) null else checks.none { it.over }
+
+    val shortLabel get() = worst?.short ?: "📱 $minutes min"
 }
 
 /**
@@ -60,27 +86,37 @@ object ScreenTime {
         val enabled = store.screenEnabled
         val granted = hasAccess(context)
         val packages = store.screenApps
+        val totalLimit = if (store.screenTotalEnabled) store.screenLimit else null
         if (!enabled || !granted || packages.isEmpty()) {
-            return ScreenUsage(enabled, granted, store.screenLimit, emptyList())
+            return ScreenUsage(enabled, granted, totalLimit, emptyList())
         }
 
+        val limits = store.appLimits
         val zone = ZoneId.systemDefault()
         val now = ZonedDateTime.now(zone)
         val today = now.toLocalDate()
         val totals = foreground(context, dayStart(today, zone), now.toInstant().toEpochMilli(), packages)
-        val apps = packages
-            .map { AppUsage(it, label(context, it), totals[it] ?: 0L) }
-            .sortedByDescending { it.millis }
-        val usage = ScreenUsage(enabled, granted, store.screenLimit, apps)
-        store.recordScreen(today, usage.minutes, final = false)
+        val usage = build(context, enabled, granted, totalLimit, packages, limits, totals)
+        store.recordScreen(today, usage.minutes, final = false, withinLimits = usage.keptLimits)
 
-        // Lock in yesterday's full-day total once, so its bonus is based on the whole day.
+        // Lock in yesterday's full day once, so its bonus is based on the whole day.
         val yesterday = today.minusDays(1)
         if (!store.isScreenFinal(yesterday)) {
             val y = foreground(context, dayStart(yesterday, zone), dayStart(today, zone), packages)
-            store.recordScreen(yesterday, (y.values.sum() / 60_000).toInt(), final = true)
+            val yUsage = build(context, enabled, granted, totalLimit, packages, limits, y)
+            store.recordScreen(yesterday, yUsage.minutes, final = true, withinLimits = yUsage.keptLimits)
         }
         return usage
+    }
+
+    private fun build(
+        context: Context, enabled: Boolean, granted: Boolean, totalLimit: Int?,
+        packages: Set<String>, limits: Map<String, Int>, totals: Map<String, Long>,
+    ): ScreenUsage {
+        val apps = packages
+            .map { AppUsage(it, label(context, it), totals[it] ?: 0L, limits[it]) }
+            .sortedWith(compareByDescending<AppUsage> { it.ratio }.thenByDescending { it.millis })
+        return ScreenUsage(enabled, granted, totalLimit, apps)
     }
 
     private fun dayStart(date: LocalDate, zone: ZoneId) = date.atStartOfDay(zone).toInstant().toEpochMilli()

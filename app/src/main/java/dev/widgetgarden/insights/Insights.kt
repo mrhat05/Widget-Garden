@@ -85,7 +85,7 @@ object Insights {
             add(Factor("🎯 Focus") { it.focus > 0 })
             add(Factor("☀️ One-Thing-done") { it.oneThingDone })
             // Only days where we actually measured screen time count for this one.
-            add(Factor("📱 Over-the-limit") { d -> d.screenMinutes?.let { it > limit } })
+            add(Factor("📱 Over-the-limit") { d -> d.keptScreenLimits(limit)?.not() })
         }
 
         val insights = factors.mapNotNull { f ->

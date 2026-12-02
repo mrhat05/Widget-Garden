@@ -146,14 +146,17 @@ class PlantWidgetProvider : AppWidgetProvider() {
             scheduleScreenTick(context, screen.active)
         }
 
-        private fun screenKey(s: ScreenUsage) = "${LocalDate.now()}|${s.active}|${s.health}|${s.minutes}|${s.limitMinutes}"
+        private fun screenKey(s: ScreenUsage) = "${LocalDate.now()}|${s.active}|${s.health}|${s.shortLabel}"
 
         private fun alertIfOver(context: Context, store: GardenStore, screen: ScreenUsage) {
-            val today = LocalDate.now().toString()
-            if (screen.over && store.screenAlertedDate != today) {
-                store.screenAlertedDate = today
-                Reminder.showScreenAlert(context, screen)
-            }
+            if (!screen.over) return
+            // One alert per broken limit per day: YouTube, then later Instagram, then the combined total.
+            val today = LocalDate.now()
+            val sent = store.screenAlertedToday(today)
+            val fresh = screen.overChecks.filter { (it.pkg ?: "total") !in sent }
+            if (fresh.isEmpty()) return
+            store.markScreenAlerted(today, sent + fresh.map { it.pkg ?: "total" })
+            Reminder.showScreenAlert(context, screen, fresh.maxBy { it.ratio })
         }
 
         private fun scheduleScreenTick(context: Context, on: Boolean) {

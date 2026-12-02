@@ -64,11 +64,21 @@ data class DayRecord(
     val habits: Int = 0,
     val screenMinutes: Int? = null,
     val screenFinal: Boolean = false,
+    /** Whether every screen-time limit was kept (null for days recorded before per-app limits). */
+    val screenOk: Boolean? = null,
+    /** No limit of any kind was set that day, so there was nothing to keep. */
+    val screenNoLimits: Boolean = false,
     val focus: Int = 0,
     val oneThing: String? = null,
     val oneThingDone: Boolean = false,
 ) {
     val active get() = mood != 0 || habits != 0 || focus > 0 || oneThingDone
+
+    /** Kept every screen-time limit; older days fall back to the combined total. Null if not measured. */
+    fun keptScreenLimits(combinedLimit: Int): Boolean? = when {
+        screenMinutes == null || screenNoLimits -> null
+        else -> screenOk ?: (screenMinutes <= combinedLimit)
+    }
 }
 
 /**
@@ -135,25 +145,56 @@ class GardenStore(context: Context) {
         get() = prefs.getStringSet("screen_apps", null) ?: DEFAULT_SCREEN_APPS
         set(v) = prefs.edit { putStringSet("screen_apps", v) }
 
-    /** Combined daily limit in minutes. */
+    /** Combined daily limit in minutes for all tracked apps together. */
     var screenLimit: Int
         get() = prefs.getInt("screen_limit", 45)
         set(v) = prefs.edit { putInt("screen_limit", v) }
+
+    /** Whether the combined limit applies (it can be off when every app has its own). */
+    var screenTotalEnabled: Boolean
+        get() = prefs.getBoolean("screen_total_on", true)
+        set(v) = prefs.edit { putBoolean("screen_total_on", v) }
+
+    /** Per-app daily limits in minutes (package -> minutes). Apps without one only count toward the combined limit. */
+    var appLimits: Map<String, Int>
+        get() = prefs.getStringSet("screen_app_limits", null).orEmpty().mapNotNull { entry ->
+            val pkg = entry.substringBeforeLast('=')
+            entry.substringAfterLast('=').toIntOrNull()?.let { pkg to it }
+        }.toMap()
+        set(v) = prefs.edit { putStringSet("screen_app_limits", v.map { (pkg, min) -> "$pkg=$min" }.toSet()) }
+
+    fun setAppLimit(pkg: String, minutes: Int?) {
+        appLimits = appLimits.toMutableMap().apply { if (minutes == null) remove(pkg) else put(pkg, minutes) }
+    }
 
     fun screenMinutes(date: LocalDate): Int? =
         if (prefs.contains("screen_$date")) prefs.getInt("screen_$date", 0) else null
 
     fun isScreenFinal(date: LocalDate) = prefs.getBoolean("screenfin_$date", false)
 
-    fun recordScreen(date: LocalDate, minutes: Int, final: Boolean) = prefs.edit {
+    /**
+     * Saves the day's total. [withinLimits] is whether every limit (per-app and combined) was kept,
+     * or null when no limit was set at all (then the day earns no bonus).
+     */
+    fun recordScreen(date: LocalDate, minutes: Int, final: Boolean, withinLimits: Boolean?) = prefs.edit {
         putInt("screen_$date", minutes)
+        if (withinLimits == null) {
+            remove("screenok_$date"); putBoolean("screennone_$date", true)
+        } else {
+            putBoolean("screenok_$date", withinLimits); remove("screennone_$date")
+        }
         if (final) putBoolean("screenfin_$date", true)
     }
 
-    /** Date we last sent the "over your limit" alert, so it fires at most once a day. */
-    var screenAlertedDate: String?
-        get() = prefs.getString("screen_alerted", null)
-        set(v) = prefs.edit { putString("screen_alerted", v) }
+    /** Limits we've already alerted about today ("pkg" or "total"), so each fires at most once a day. */
+    fun screenAlertedToday(today: LocalDate): Set<String> {
+        val raw = prefs.getString("screen_alerted_keys", null) ?: return emptySet()
+        return if (raw.substringBefore('|') == today.toString()) raw.substringAfter('|').split(',').filter { it.isNotEmpty() }.toSet() else emptySet()
+    }
+
+    fun markScreenAlerted(today: LocalDate, keys: Set<String>) = prefs.edit {
+        putString("screen_alerted_keys", "$today|${keys.joinToString(",")}")
+    }
 
     /** What the plant widget last showed for screen time; used to skip needless redraws. */
     var plantScreenKey: String?
@@ -237,6 +278,8 @@ class GardenStore(context: Context) {
                 key.startsWith("habits_") && value is Int -> upd(key, "habits_") { it.copy(habits = value) }
                 key.startsWith("screen_") && value is Int -> upd(key, "screen_") { it.copy(screenMinutes = value) }
                 key.startsWith("screenfin_") && value == true -> upd(key, "screenfin_") { it.copy(screenFinal = true) }
+                key.startsWith("screenok_") && value is Boolean -> upd(key, "screenok_") { it.copy(screenOk = value) }
+                key.startsWith("screennone_") && value == true -> upd(key, "screennone_") { it.copy(screenNoLimits = true) }
                 key.startsWith("focus_") && value is Int -> upd(key, "focus_") { it.copy(focus = value) }
                 key.startsWith("one_") && value is String -> upd(key, "one_") { it.copy(oneThing = value) }
                 key.startsWith("onedone_") && value == true -> upd(key, "onedone_") { it.copy(oneThingDone = true) }
@@ -259,7 +302,7 @@ class GardenStore(context: Context) {
             points += FOCUS_POINTS * r.focus
             if (r.oneThingDone) points += ONE_THING_POINTS
             // +2 for every finished day you stayed under your screen-time limit.
-            if (r.screenFinal && d.isBefore(today) && (r.screenMinutes ?: Int.MAX_VALUE) <= limit) points += SCREEN_SMART_POINTS
+            if (r.screenFinal && d.isBefore(today) && r.keptScreenLimits(limit) == true) points += SCREEN_SMART_POINTS
         }
 
         var stage = 0
